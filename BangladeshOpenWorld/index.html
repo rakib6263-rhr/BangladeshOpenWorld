@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bangladesh Open World</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="loading" class="overlay"><div class="panel">Loading the game…</div></div>
+
+  <div id="start" class="overlay hidden">
+    <form class="panel" id="start-form" novalidate>
+      <h1>Bangladesh Open World</h1>
+      <p class="sub">City, village, vehicles and GPS</p>
+      <label for="name">Your character's name</label>
+      <input id="name" type="text" maxlength="20" autocomplete="off" placeholder="Type a name">
+      <div id="appearance-editor">
+        <div id="appearance-preview" aria-label="Character appearance preview">
+          <span class="preview-head"></span><span class="preview-shirt"></span><span class="preview-trousers"></span>
+        </div>
+        <div class="color-grid">
+          <label for="color-shirt">Shirt <input id="color-shirt" type="color" value="#0b7d5c"></label>
+          <label for="color-trousers">Trousers <input id="color-trousers" type="color" value="#2f4a8a"></label>
+          <label for="color-skin">Skin <input id="color-skin" type="color" value="#b97a50"></label>
+          <label for="color-hair">Hair <input id="color-hair" type="color" value="#171210"></label>
+        </div>
+      </div>
+      <p id="name-error" class="error" role="alert"></p>
+      <button type="submit">Start game</button>
+    </form>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div id="player-name"></div>
+    <canvas id="minimap" width="220" height="220" title="Open the full map (M)"></canvas>
+    <div id="nav" class="hidden"></div>
+    <div id="vehicle-info" class="hidden"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="message" class="hidden"></div>
+    <div id="hint">W A S D move/drive · Shift run · Space jump/brake · E enter/use<br>
+      M map · V camera · R rain · F2 road check · Esc pause</div>
+  </div>
+
+  <div id="worldmap" class="hidden">
+    <div id="map-bar">
+      <select id="places" aria-label="Choose a place"><option value="">Choose a place…</option></select>
+      <button id="set-destination">Set Destination</button>
+      <button id="clear-route">Clear Route</button>
+      <button id="close-map">Close Map</button>
+      <span id="map-info"></span>
+    </div>
+    <div id="map-area"><canvas id="worldmap-canvas"></canvas></div>
+    <div id="legend"></div>
+  </div>
+
+  <div id="shop" class="overlay hidden">
+    <div class="panel">
+      <h2 id="shop-title"></h2>
+      <p id="shop-message"></p>
+      <div id="shop-items"></div>
+      <button id="shop-close">Leave</button>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="panel">
+      <h2>Paused</h2>
+      <label for="sensitivity">Mouse sensitivity</label>
+      <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.1">
+      <button id="resume">Resume</button>
+      <button id="restart">Restart position</button>
+      <button id="rename">Customize character / change name</button>
+    </div>
+  </div>
+
+  <div id="error-box" class="hidden"></div>
+
+  <!-- Shows readable errors. This is a normal script, so it runs even if the game files fail. -->
+  <script>
+    function showError(message) {
+      var box = document.getElementById('error-box');
+      box.textContent = 'Something went wrong: ' + message;
+      box.classList.remove('hidden');
+      document.getElementById('loading').classList.add('hidden');
+    }
+    window.addEventListener('error', function (e) {
+      showError(e.message || ('Could not load ' + (e.target.src || 'a file')));
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) { showError(String(e.reason)); });
+    if (location.protocol === 'file:') {
+      showError('Do not open index.html by double-clicking. Use "Open with Live Server" (see README.txt).');
+    }
+  </script>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
