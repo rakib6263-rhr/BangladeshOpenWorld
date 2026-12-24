@@ -1,14 +1,10 @@
 import { projectOnPolyline } from '../world/RoadNetwork.js';
 import { RIVER_WATERWAYS } from '../world/RiverNetwork.js';
-import { bridgeHeightAt } from '../world/Bridge.js';
 
 export const RIVER_BANK_X = [10, 30];
-export const BRIDGE_HALF_WIDTH = 5.2;
 
-export function roadVehicleBlockedByWater(currentX, nextX, z) {
-  const onBridgeRoad = Math.abs(z) <= BRIDGE_HALF_WIDTH &&
-    bridgeHeightAt(currentX, z) > 0 && bridgeHeightAt(nextX, z) > 0;
-  return !onBridgeRoad && pointInRiver(nextX, z, RIVER_WATERWAYS);
+export function roadVehicleBlockedByWater(x, z, onBridge = false) {
+  return !onBridge && pointInRiver(x, z, RIVER_WATERWAYS);
 }
 
 export function boatFitsWater(circles, waterways) {

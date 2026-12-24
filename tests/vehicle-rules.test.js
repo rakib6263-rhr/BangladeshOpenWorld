@@ -3,13 +3,16 @@ import { boatFitsWater, pointInRiver, roadVehicleBlockedByWater, waterwayBankSpo
 import { bridgeHeightAt, bridgeSlopeAt } from '../src/world/Bridge.js';
 import { RIVER_WATERWAYS } from '../src/world/RiverNetwork.js';
 
-assert.strictEqual(roadVehicleBlockedByWater(9, 10.2, 20), true, 'road vehicles cannot enter open water');
-assert.strictEqual(roadVehicleBlockedByWater(9, 10.2, 0), false, 'the marked bridge remains traversable');
-assert.strictEqual(roadVehicleBlockedByWater(31, 29.8, -16), true, 'the far bank is also protected');
-assert.strictEqual(roadVehicleBlockedByWater(30, 30.2, 20), false, 'vehicles can drive away from the bank');
-assert.strictEqual(roadVehicleBlockedByWater(30, 29.8, 20), true, 'vehicles cannot re-enter from the bank');
-assert.strictEqual(roadVehicleBlockedByWater(-249, -252, 0), true, 'cars cannot enter the city perimeter channel');
-assert.strictEqual(roadVehicleBlockedByWater(262, 264, 0), true, 'cars cannot enter the village perimeter channel');
+assert.strictEqual(roadVehicleBlockedByWater(10.2, 20), true, 'road vehicles cannot enter open water');
+assert.strictEqual(roadVehicleBlockedByWater(10.2, 0), true,
+  'a ground-level vehicle cannot drive through the river under the bridge');
+assert.strictEqual(roadVehicleBlockedByWater(10.2, 0, true), false,
+  'vehicles that entered the bridge ramp can cross the river on the deck');
+assert.strictEqual(roadVehicleBlockedByWater(29.8, -16), true, 'the far bank is also protected');
+assert.strictEqual(roadVehicleBlockedByWater(30.2, 20), false, 'vehicles can drive away from the bank');
+assert.strictEqual(roadVehicleBlockedByWater(29.8, 20), true, 'vehicles cannot re-enter from the bank');
+assert.strictEqual(roadVehicleBlockedByWater(-252, 0), true, 'cars cannot enter the city perimeter channel');
+assert.strictEqual(roadVehicleBlockedByWater(264, 0), true, 'cars cannot enter the village perimeter channel');
 
 const spec = { width: 2.4, length: 6.5 };
 const radius = spec.width / 2 + 0.05;
@@ -24,8 +27,10 @@ assert.ok(boatFitsWater(boatBody(3, Math.PI), RIVER_WATERWAYS),
   'a southbound boat fits beneath the bridge');
 assert.ok(bridgeHeightAt(20, 0) - (0.08 + 1.9) > 4,
   'the bridge deck has clearance above a boat cabin');
-assert.strictEqual(roadVehicleBlockedByWater(9, 11, 0), false,
-  'cars can use the bridge crossing');
+assert.strictEqual(roadVehicleBlockedByWater(11, 0, true), false,
+  'cars on the bridge can use the crossing in the forward direction');
+assert.strictEqual(roadVehicleBlockedByWater(29, 0, true), false,
+  'cars on the bridge can use the crossing in the reverse direction');
 assert.ok(bridgeHeightAt(-5, 0) > 0 && bridgeHeightAt(45, 0) > 0,
   'both bridge approaches rise gradually');
 assert.ok(bridgeSlopeAt(-5, 0) > 0 && bridgeSlopeAt(45, 0) < 0,

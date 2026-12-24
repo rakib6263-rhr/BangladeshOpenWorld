@@ -204,12 +204,13 @@ export class Vehicle {
     const b = world.bounds;
     x = Math.max(b.minX + 2, Math.min(b.maxX - 2, x));
     z = Math.max(b.minZ + 2, Math.min(b.maxZ - 2, z));
-    if (roadVehicleBlockedByWater(this.position.x, x, z)) {
+    let onBridge = bridgeSurfaceAfterMove(this.onBridge, this.position.x, x, z);
+    if (roadVehicleBlockedByWater(x, z, onBridge)) {
       x = this.position.x;
       z = this.position.z;
       this.speed = 0;
+      onBridge = bridgeSurfaceAfterMove(this.onBridge, this.position.x, x, z);
     }
-    const onBridge = bridgeSurfaceAfterMove(this.onBridge, this.position.x, x, z);
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
       const height = world.groundHeight(x, z, onBridge);

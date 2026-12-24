@@ -43,11 +43,16 @@ export class GameUI {
     $('sensitivity').addEventListener('change', (e) => e.target.blur());
 
     this.setOrientationGate(this.isMobilePortrait());
-    $('mobile-map').addEventListener('click', onMap);
-    $('mobile-pause').addEventListener('click', onPause);
-    $('mobile-camera').addEventListener('click', onCamera);
-    $('mobile-fullscreen').addEventListener('click', () => this.toggleFullscreen());
-    $('mobile-exit').addEventListener('click', onExitVehicle);
+    const mobileMap = $('mobile-map');
+    if (mobileMap) mobileMap.addEventListener('click', onMap);
+    const mobilePause = $('mobile-pause');
+    if (mobilePause) mobilePause.addEventListener('click', onPause);
+    const mobileCamera = $('mobile-camera');
+    if (mobileCamera) mobileCamera.addEventListener('click', onCamera);
+    const mobileFullscreen = $('mobile-fullscreen');
+    if (mobileFullscreen) mobileFullscreen.addEventListener('click', () => this.toggleFullscreen());
+    const mobileExit = $('mobile-exit');
+    if (mobileExit) mobileExit.addEventListener('click', onExitVehicle);
     document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
     this.updateFullscreenButton();
 
@@ -74,7 +79,7 @@ export class GameUI {
     });
 
     const stick = $('move-stick');
-    const knob = stick.querySelector('.joystick-knob');
+    const knob = stick?.querySelector('.joystick-knob');
     const moveStick = (e) => {
       if (e.pointerId !== this.joystickPointer) return;
       e.preventDefault();
@@ -96,18 +101,20 @@ export class GameUI {
       knob.style.setProperty('--stick-x', '0px');
       knob.style.setProperty('--stick-y', '0px');
     };
-    this.controlReleases.add(() => releaseStick());
-    stick.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      if (this.joystickPointer !== null) return;
-      this.joystickPointer = e.pointerId;
-      stick.setPointerCapture(e.pointerId);
-      moveStick(e);
-    });
-    stick.addEventListener('pointermove', moveStick);
-    stick.addEventListener('pointerup', releaseStick);
-    stick.addEventListener('pointercancel', releaseStick);
-    stick.addEventListener('lostpointercapture', releaseStick);
+    if (stick && knob) {
+      this.controlReleases.add(() => releaseStick());
+      stick.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (this.joystickPointer !== null) return;
+        this.joystickPointer = e.pointerId;
+        stick.setPointerCapture(e.pointerId);
+        moveStick(e);
+      });
+      stick.addEventListener('pointermove', moveStick);
+      stick.addEventListener('pointerup', releaseStick);
+      stick.addEventListener('pointercancel', releaseStick);
+      stick.addEventListener('lostpointercapture', releaseStick);
+    }
     window.addEventListener('blur', () => this.releaseControls());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.releaseControls();
@@ -151,8 +158,10 @@ export class GameUI {
 
   updateFullscreenButton() {
     const fullscreen = !!document.fullscreenElement;
-    $('mobile-fullscreen').textContent = fullscreen ? 'Window' : 'Fullscreen';
-    $('mobile-fullscreen').setAttribute('aria-label', fullscreen ? 'Exit fullscreen' : 'Enter fullscreen');
+    const button = $('mobile-fullscreen');
+    if (!button) return;
+    button.textContent = fullscreen ? 'Window' : 'Fullscreen';
+    button.setAttribute('aria-label', fullscreen ? 'Exit fullscreen' : 'Enter fullscreen');
   }
 
   isMobilePortrait() {
@@ -165,11 +174,16 @@ export class GameUI {
   }
 
   setVehicleControls(active, type, speed = 0) {
-    $('mobile-controls').classList.toggle('vehicle-mode', active);
-    $('mobile-vehicle-controls').classList.toggle('hidden', !active);
-    $('move-stick').classList.toggle('hidden', active);
-    $('mobile-exit').textContent = type === 'boat' ? 'EXIT BOAT' : 'EXIT CAR';
-    $('mobile-speed-value').textContent = String(Math.round(Math.abs(speed) * 3.6));
+    const controls = $('mobile-controls');
+    if (controls) controls.classList.toggle('vehicle-mode', active);
+    const vehicleControls = $('mobile-vehicle-controls');
+    if (vehicleControls) vehicleControls.classList.toggle('hidden', !active);
+    const stick = $('move-stick');
+    if (stick) stick.classList.toggle('hidden', active);
+    const exitButton = $('mobile-exit');
+    if (exitButton) exitButton.textContent = type === 'boat' ? 'EXIT BOAT' : 'EXIT CAR';
+    const speedValue = $('mobile-speed-value');
+    if (speedValue) speedValue.textContent = String(Math.round(Math.abs(speed) * 3.6));
     document.body.classList.toggle('driving', active);
   }
 
