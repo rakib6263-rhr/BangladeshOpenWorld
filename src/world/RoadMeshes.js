@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { Builder } from './Builder.js';
 import { ZEBRA_CROSSING_DEPTH, ZEBRA_CROSSING_OFFSET } from './RoadNetwork.js';
-import { bridgeHeightAt } from './Bridge.js';
+import {
+  BRIDGE_DECK_END_X, BRIDGE_DECK_START_X, BRIDGE_END_X, BRIDGE_START_X, bridgeHeightAt,
+} from './Bridge.js';
 
 export function buildRoads(net, random) {
   const base = new Builder();  // footpaths
@@ -79,7 +81,7 @@ export function buildRoads(net, random) {
 function buildBridgeRoad(base, paved, edge) {
   const start = edge.points[0], end = edge.points[edge.points.length - 1];
   const forward = end.x >= start.x;
-  const knots = [start.x, -20, 10, 30, 60, end.x]
+  const knots = [start.x, BRIDGE_START_X, BRIDGE_DECK_START_X, BRIDGE_DECK_END_X, BRIDGE_END_X, end.x]
     .filter((x, i, values) => x >= Math.min(start.x, end.x) && x <= Math.max(start.x, end.x) &&
       values.indexOf(x) === i)
     .sort((a, b) => forward ? a - b : b - a);
@@ -100,7 +102,7 @@ function buildBridgeRoad(base, paved, edge) {
     for (const side of [-1, 1]) {
       paved.box(length, 0.035, 0.15, '#d8d8d0', midX, midY + 0.025,
         midZ + side * (edge.width / 2 - 0.4), 0, 0, angle);
-      if (Math.min(x1, x2) >= -20 && Math.max(x1, x2) <= 60) {
+      if (Math.min(x1, x2) >= BRIDGE_START_X && Math.max(x1, x2) <= BRIDGE_END_X) {
         paved.box(length, 1.1, 0.2, '#d8d2c4', midX, midY + 0.65,
           midZ + side * 5.2, 0, 0, angle);
       }

@@ -3,9 +3,10 @@ const $ = (id) => document.getElementById(id);
 const APPEARANCE_PARTS = ['shirt', 'trousers', 'skin', 'hair'];
 
 export class GameUI {
-  constructor({ settings, input, onStart, onResume, onRestart, onRename, onSensitivity, onAppearance, onMap, onPause }) {
+  constructor({ settings, input, onStart, onResume, onRestart, onRename, onSensitivity, onAppearance, onMap, onPause, onExitVehicle, onCamera }) {
     this.input = input;
     this.joystickPointer = null;
+    this.controlReleases = new Set();
     $('name').value = settings.name;
     $('sensitivity').value = settings.sensitivity;
     this.messageTimer = 0;
@@ -32,6 +33,7 @@ export class GameUI {
       }
       $('name-error').textContent = '';
       document.activeElement.blur();
+      if (document.body.classList.contains('mobile')) this.enterFullscreen();
       onStart(name);
     });
     $('resume').addEventListener('click', (e) => { e.target.blur(); onResume(); });
@@ -43,7 +45,11 @@ export class GameUI {
     this.setOrientationGate(this.isMobilePortrait());
     $('mobile-map').addEventListener('click', onMap);
     $('mobile-pause').addEventListener('click', onPause);
-    $('mobile-settings').addEventListener('click', onPause);
+    $('mobile-camera').addEventListener('click', onCamera);
+    $('mobile-fullscreen').addEventListener('click', () => this.toggleFullscreen());
+    $('mobile-exit').addEventListener('click', onExitVehicle);
+    document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
+    this.updateFullscreenButton();
 
     document.querySelectorAll('.touch-key').forEach((button) => {
       let pointerId = null;
@@ -51,12 +57,15 @@ export class GameUI {
         if (pointerId === null) return;
         this.input.touchUp(pointerId);
         pointerId = null;
+        button.classList.remove('pressed');
       };
+      this.controlReleases.add(release);
       button.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (pointerId !== null) return;
         pointerId = e.pointerId;
         this.input.touchDown(pointerId, button.dataset.key);
+        button.classList.add('pressed');
         button.setPointerCapture(pointerId);
       });
       button.addEventListener('pointerup', release);
@@ -81,12 +90,13 @@ export class GameUI {
       knob.style.setProperty('--stick-y', `${y}px`);
     };
     const releaseStick = (e) => {
-      if (e.pointerId !== this.joystickPointer) return;
+      if (e && e.pointerId !== this.joystickPointer) return;
       this.joystickPointer = null;
       this.input.setJoystick(0, 0);
       knob.style.setProperty('--stick-x', '0px');
       knob.style.setProperty('--stick-y', '0px');
     };
+    this.controlReleases.add(() => releaseStick());
     stick.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (this.joystickPointer !== null) return;
@@ -98,6 +108,51 @@ export class GameUI {
     stick.addEventListener('pointerup', releaseStick);
     stick.addEventListener('pointercancel', releaseStick);
     stick.addEventListener('lostpointercapture', releaseStick);
+    window.addEventListener('blur', () => this.releaseControls());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.releaseControls();
+    });
+  }
+
+  releaseControls() {
+    for (const release of this.controlReleases) release();
+  }
+
+  enterFullscreen() {
+    const request = document.documentElement.requestFullscreen;
+    if (!request) {
+      this.message('Fullscreen is unavailable. You can continue playing or use your browser controls.');
+    } else {
+      try {
+        Promise.resolve(request.call(document.documentElement)).catch(() => {
+          this.message('Fullscreen was blocked. Use the fullscreen button to try again.');
+        });
+      } catch {
+        this.message('Fullscreen was blocked. Use the fullscreen button to try again.');
+      }
+    }
+
+    const lock = screen.orientation && screen.orientation.lock;
+    if (lock) {
+      try { Promise.resolve(lock.call(screen.orientation, 'landscape')).catch(() => {}); } catch { /* optional browser feature */ }
+    }
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement) {
+      if (document.exitFullscreen) {
+        try { Promise.resolve(document.exitFullscreen()).catch(() => this.message('Could not exit fullscreen.')); }
+        catch { this.message('Could not exit fullscreen.'); }
+      }
+      return;
+    }
+    this.enterFullscreen();
+  }
+
+  updateFullscreenButton() {
+    const fullscreen = !!document.fullscreenElement;
+    $('mobile-fullscreen').textContent = fullscreen ? 'Window' : 'Fullscreen';
+    $('mobile-fullscreen').setAttribute('aria-label', fullscreen ? 'Exit fullscreen' : 'Enter fullscreen');
   }
 
   isMobilePortrait() {
@@ -109,10 +164,13 @@ export class GameUI {
     $('start-game').disabled = visible;
   }
 
-  setVehicleControls(active) {
+  setVehicleControls(active, type, speed = 0) {
     $('mobile-controls').classList.toggle('vehicle-mode', active);
     $('mobile-vehicle-controls').classList.toggle('hidden', !active);
     $('move-stick').classList.toggle('hidden', active);
+    $('mobile-exit').textContent = type === 'boat' ? 'EXIT BOAT' : 'EXIT CAR';
+    $('mobile-speed-value').textContent = String(Math.round(Math.abs(speed) * 3.6));
+    document.body.classList.toggle('driving', active);
   }
 
   updateAppearancePreview(appearance) {
@@ -130,6 +188,7 @@ export class GameUI {
     $('pause').classList.toggle('hidden', screen !== 'paused');
     $('hud').classList.toggle('hidden', screen === 'start');
     $('mobile-controls').classList.toggle('hidden', screen !== 'playing');
+    if (screen !== 'playing') this.releaseControls();
     if (screen === 'start' && !document.body.classList.contains('mobile')) $('name').focus();
   }
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Bangladesh Open World</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="src/styles.css">
@@ -16,7 +16,7 @@
     <div class="orientation-card">
       <div class="rotate-icon" aria-hidden="true"><span></span></div>
       <h1>Bangladesh Open World</h1>
-      <p>Please rotate your phone to landscape mode to play.</p>
+      <p>Rotate your phone to landscape mode to play.</p>
     </div>
   </div>
 
@@ -60,7 +60,8 @@
     <div class="mobile-toolbar">
       <button id="mobile-map" type="button" aria-label="Open map">Map</button>
       <button id="mobile-pause" type="button" aria-label="Pause game">Pause</button>
-      <button id="mobile-settings" type="button" aria-label="Open settings">Settings</button>
+      <button id="mobile-camera" type="button" aria-label="Change camera view">Camera</button>
+      <button id="mobile-fullscreen" type="button" aria-label="Enter fullscreen">Fullscreen</button>
     </div>
     <div id="mobile-action-controls">
       <button class="touch-key action-button" data-key="KeyE" type="button">Enter / Exit</button>
@@ -70,9 +71,14 @@
         <button class="touch-key" data-key="KeyA" type="button" aria-label="Steer left">◀</button>
         <button class="touch-key" data-key="KeyD" type="button" aria-label="Steer right">▶</button>
       </div>
-      <button class="touch-key vehicle-accelerate" data-key="KeyW" type="button">Forward</button>
-      <button class="touch-key vehicle-brake" data-key="Space" type="button">Brake</button>
-      <button class="touch-key vehicle-reverse" data-key="KeyS" type="button">Reverse</button>
+      <div class="vehicle-pedals">
+        <button class="touch-key vehicle-brake" data-key="KeyS" type="button" aria-label="Brake or reverse">BRAKE<br>REVERSE</button>
+        <button class="touch-key vehicle-accelerate" data-key="KeyW" type="button" aria-label="Accelerate">ACCEL</button>
+      </div>
+      <div id="mobile-speed" role="status" aria-live="polite">
+        <strong id="mobile-speed-value">0</strong><span>KM/H</span>
+      </div>
+      <button id="mobile-exit" class="exit-vehicle" type="button">EXIT CAR</button>
     </div>
   </div>
 

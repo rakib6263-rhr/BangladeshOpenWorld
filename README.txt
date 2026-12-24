@@ -20,9 +20,12 @@ lets you reopen character customization. Press E near a passenger boat at a
 river dock to board; boats can travel beneath the raised road bridge and around
 the connected city and village waterfronts. Use WASD to steer and E again near
 a dock or bank to get out.
-On phones, rotate to landscape and tap START GAME. Use the virtual joystick to
-walk; touch buttons provide enter/exit, vehicle steering, forward, brake and
-reverse, map, pause and settings controls.
+On phones, rotate to landscape and tap START GAME. The game requests fullscreen
+and landscape orientation when the browser permits it; use the fullscreen button
+in the mobile toolbar to retry or exit fullscreen. Use the virtual joystick to
+walk. While driving, the steering, accelerator, brake/reverse, speed display
+and EXIT CAR (or EXIT BOAT) controls are shown; the minimap, map, pause and
+camera controls remain available.
 
 FILES
 index.html, src/styles.css      page and design

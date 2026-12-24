@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { resolveCollisions, resolveCircleCollisions, clearFraction } from './collision.js';
 import { normalizeAppearance } from './appearance.js';
+import { bridgeSurfaceAfterMove } from '../world/Bridge.js';
 
 const WALK = 4, RUN = 8, JUMP = 7.5, GRAVITY = 22, RADIUS = 0.45;
 const SPAWN = { x: -130, z: 6.5 };
@@ -71,6 +72,7 @@ export class Player {
     this.lookTimer = 0;
     this.vy = 0;
     this.walkTime = 0;
+    this.onBridge = false;
     this.snapCamera = true;
   }
 
@@ -108,7 +110,9 @@ export class Player {
       next = resolveCircleCollisions(next.x, next.z, RADIUS, obstacles, pos);
       next = resolveCollisions(next.x, next.z, RADIUS, world.colliders);
       next = resolveCircleCollisions(next.x, next.z, RADIUS, obstacles, pos);
-      if (world.isPlayerOverRiver(next.x, next.z, RADIUS)) next = { x: pos.x, z: pos.z };
+      const onBridge = bridgeSurfaceAfterMove(this.onBridge, pos.x, next.x, next.z);
+      if (world.isPlayerOverRiver(next.x, next.z, RADIUS, onBridge)) next = { x: pos.x, z: pos.z };
+      else this.onBridge = onBridge;
       pos.x = next.x;
       pos.z = next.z;
       // Turn smoothly towards the walking direction (shortest way round)
@@ -118,7 +122,7 @@ export class Player {
       this.walkTime += dt * speed * 2.2;
     }
 
-    const groundY = world.groundHeight(pos.x, pos.z);
+    const groundY = world.groundHeight(pos.x, pos.z, this.onBridge);
     const grounded = pos.y <= groundY + 0.001;
     if (input.pressed.has('Space') && grounded) this.vy = JUMP;
     this.vy -= GRAVITY * dt;

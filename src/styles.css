@@ -104,6 +104,130 @@ body.mobile #map-bar button, body.mobile #map-bar select { min-height: 42px; fon
 body.mobile #map-bar select { min-width: 0; flex: 1 1 140px; }
 body.mobile #map-info { flex: 1 1 100%; font-size: 12px; }
 
+body.mobile #minimap {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: auto;
+  width: clamp(82px, 22vh, 118px);
+  height: clamp(82px, 22vh, 118px);
+  border: 2px solid rgba(255,255,255,.82);
+  background: rgba(8, 18, 22, .72);
+}
+body.mobile #mobile-controls { touch-action: none; }
+body.mobile #mobile-controls button {
+  border: 1px solid rgba(255,255,255,.42);
+  border-radius: 14px;
+  background: rgba(12, 25, 32, .78);
+  box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 1px rgba(255,255,255,.14);
+  color: #fff;
+  font-weight: 800;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+body.mobile #mobile-controls button:active,
+body.mobile #mobile-controls button.pressed {
+  background: rgba(238, 166, 35, .92);
+  color: #17231e;
+}
+body.mobile .mobile-toolbar {
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  gap: clamp(4px, 1vw, 8px);
+}
+body.mobile .mobile-toolbar button {
+  min-width: clamp(48px, 10vw, 66px);
+  min-height: clamp(44px, 12vh, 54px);
+  padding: 7px;
+  font-size: clamp(10px, 2.4vw, 13px);
+}
+body.mobile #mobile-vehicle-controls {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  display: block;
+  pointer-events: none;
+}
+body.mobile #mobile-vehicle-controls button { pointer-events: auto; }
+body.mobile .vehicle-steering {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  width: clamp(138px, 30vw, 220px);
+  gap: clamp(8px, 2vw, 14px);
+}
+body.mobile .vehicle-steering button {
+  flex: 1;
+  min-width: 0;
+  min-height: clamp(68px, 21vh, 92px);
+  font-size: clamp(24px, 6vw, 36px);
+}
+body.mobile .vehicle-pedals {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: clamp(7px, 1.8vw, 12px);
+}
+body.mobile .vehicle-pedals button {
+  width: clamp(70px, 15vw, 104px);
+  min-width: 0;
+  min-height: clamp(68px, 21vh, 92px);
+  padding: 7px 4px;
+  font-size: clamp(11px, 2.8vw, 15px);
+  line-height: 1.1;
+}
+body.mobile #mobile-speed {
+  position: absolute;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  min-width: clamp(78px, 15vw, 112px);
+  padding: 5px 9px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 12px;
+  background: rgba(8, 18, 22, .78);
+  color: #fff;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+}
+body.mobile #mobile-speed strong { color: #f5bf42; font-size: clamp(20px, 5vw, 30px); }
+body.mobile #mobile-speed span { font-size: 10px; font-weight: 800; }
+body.mobile #mobile-exit {
+  position: absolute;
+  top: 50%;
+  right: max(12px, env(safe-area-inset-right));
+  min-width: clamp(78px, 17vw, 112px);
+  min-height: 58px;
+  transform: translateY(-50%);
+  border-color: rgba(255,255,255,.76);
+  background: rgba(173, 35, 44, .9);
+  font-size: clamp(11px, 2.7vw, 15px);
+  letter-spacing: .04em;
+}
+body.mobile.driving #player-name,
+body.mobile.driving #vehicle-info,
+body.mobile.driving #prompt { display: none; }
+body.mobile.driving #nav {
+  top: max(62px, calc(env(safe-area-inset-top) + 56px));
+  left: auto;
+  right: max(8px, env(safe-area-inset-right));
+  max-width: 42vw;
+  transform: none;
+}
+
+@media (max-width: 520px) {
+  body.mobile .vehicle-steering { width: 29vw; }
+  body.mobile .vehicle-pedals { gap: 5px; }
+  body.mobile .vehicle-pedals button { width: 14vw; }
+  body.mobile #mobile-speed { min-width: 70px; padding: 4px 6px; }
+  body.mobile #mobile-exit { min-width: 72px; right: max(8px, env(safe-area-inset-right)); }
+}
+
 @media (max-width: 700px), (max-height: 500px) {
   #minimap { width: 118px; height: 118px; top: 8px; right: 8px; }
   #player-name { top: 8px; left: 8px; padding: 6px 10px; font-size: 13px; }

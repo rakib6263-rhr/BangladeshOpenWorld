@@ -6,7 +6,7 @@ import { buildVillage } from './Village.js';
 import { buildPlaces } from './Places.js';
 import { LOCATIONS } from './Locations.js';
 import { Builder, seeded } from './Builder.js';
-import { bridgeHeightAt } from './Bridge.js';
+import { bridgeHeightAt, groundHeightAt } from './Bridge.js';
 import { RIVER_WATERWAYS } from './RiverNetwork.js';
 import { pointInRiver } from '../vehicles/vehicleRules.js';
 
@@ -103,14 +103,16 @@ export class World {
     }
   }
 
-  groundHeight(x, z) { return bridgeHeightAt(x, z); }
+  groundHeight(x, z, onBridge = false) {
+    return groundHeightAt(x, z, onBridge);
+  }
 
   isRiverAt(x, z, margin = 0) {
     return pointInRiver(x, z, this.waterways, margin);
   }
 
-  isPlayerOverRiver(x, z, radius) {
-    if (this.groundHeight(x, z) > 0.1 || !this.isRiverAt(x, z, radius)) return false;
+  isPlayerOverRiver(x, z, radius, onBridge = false) {
+    if ((onBridge && bridgeHeightAt(x, z) > 0.1) || !this.isRiverAt(x, z, radius)) return false;
     return !this.docks.some((dock) =>
       x >= dock.minX - radius && x <= dock.maxX + radius &&
       z >= dock.minZ - radius && z <= dock.maxZ + radius);

@@ -11,6 +11,7 @@ import { ShopManager } from './shops/ShopManager.js';
 import { InputManager } from './systems/InputManager.js';
 import { SaveSystem } from './systems/SaveSystem.js';
 import { GameUI } from './ui/GameUI.js';
+import { isBridgeSurfaceAt } from './world/Bridge.js';
 
 const canvas = document.getElementById('game');
 const isMobile = navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;
@@ -50,6 +51,11 @@ const ui = new GameUI({
   input,
   onMap: () => openMap(),
   onPause: () => { if (state === 'playing') setState('paused'); },
+  onExitVehicle: () => exitVehicle(),
+  onCamera() {
+    settings.firstPerson = !settings.firstPerson;
+    save();
+  },
   onStart(name) {
     settings.name = name;
     save();
@@ -142,17 +148,23 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+function exitVehicle() {
+  const v = vehicles.current;
+  if (!v) return;
+  if (Math.abs(v.speed) > 2) return ui.message('Slow down before getting out.');
+  const spot = vehicles.exit([...vehicles.obstacles(v), ...traffic.circles(v.position)]);
+  if (!spot) return ui.message('No room to get out here.');
+  player.position.set(spot.x, world.groundHeight(spot.x, spot.z, v.onBridge), spot.z);
+  player.onBridge = v.onBridge && isBridgeSurfaceAt(spot.x, spot.z);
+  player.model.rotation.y = v.heading;
+  player.vy = 0;
+  ui.setVehicleControls(false);
+  ui.setVehicle('');
+  ui.setPrompt('');
+}
+
 function interact() {
-  if (vehicles.current) {
-    const v = vehicles.current;
-    if (Math.abs(v.speed) > 2) return ui.message('Slow down before getting out.');
-    const spot = vehicles.exit([...vehicles.obstacles(v), ...traffic.circles(v.position)]);
-    if (!spot) return ui.message('No room to get out here.');
-    player.position.set(spot.x, world.groundHeight(spot.x, spot.z), spot.z);
-    player.model.rotation.y = v.heading;
-    player.vy = 0;
-    return;
-  }
+  if (vehicles.current) return exitVehicle();
   const vehicle = nearestVehicle(player.position);
   if (vehicle) {
     if (Math.abs(vehicle.speed) > 2) return ui.message('Wait for the vehicle to stop before driving it.');
@@ -160,6 +172,7 @@ function interact() {
     if (!vehicles.enter(vehicle, player.appearance)) return;
     shops.last = vehicle;
     player.lookOffset = 0;
+    ui.setVehicleControls(true, vehicle.type, vehicle.speed);
     return;
   }
   const place = shops.near(player.position);
@@ -191,7 +204,7 @@ function step(dt) {
 
   const v = vehicles.current;
   player.look(dt, input, settings.sensitivity, v);
-  ui.setVehicleControls(!!v);
+  ui.setVehicleControls(!!v, v?.type, v?.speed);
   if (v) {
     const throttle = input.getAxis('forward');
     const steer = input.getAxis('steer');

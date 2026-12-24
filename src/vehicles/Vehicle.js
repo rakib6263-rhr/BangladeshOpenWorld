@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Builder } from '../world/Builder.js';
-import { bridgeSlopeAt } from '../world/Bridge.js';
+import { bridgeSurfaceAfterMove, bridgeSlopeAt } from '../world/Bridge.js';
 import { resolveCollisions, resolveCircleCollisions } from '../player/collision.js';
 import { boatFitsWater, roadVehicleBlockedByWater } from './vehicleRules.js';
 
@@ -151,6 +151,7 @@ export class Vehicle {
     this.mesh.castShadow = true;
     this.heading = heading;
     this.speed = 0;
+    this.onBridge = false;
     this.mesh.position.set(x, 0, z);
     this.mesh.rotation.y = heading;
   }
@@ -208,9 +209,10 @@ export class Vehicle {
       z = this.position.z;
       this.speed = 0;
     }
+    const onBridge = bridgeSurfaceAfterMove(this.onBridge, this.position.x, x, z);
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
-      const height = world.groundHeight(x, z);
+      const height = world.groundHeight(x, z, onBridge);
       const sameLevel = others.filter((other) =>
         other.y === undefined || Math.abs(other.y - height) < 2.5);
       for (const c of this.circles(x, z)) {
@@ -231,10 +233,11 @@ export class Vehicle {
       this.speed *= pushed > Math.abs(this.speed) * dt * 0.5 ? 0 : 0.95;
       this.heading = oldHeading + (this.heading - oldHeading) * 0.5;
     }
+    this.onBridge = bridgeSurfaceAfterMove(this.onBridge, this.position.x, x, z);
     // Bumpy ride on unpaved ground
     const rough = surface === 'mud' || surface === 'field' ? Math.min(1, Math.abs(this.speed) / 4) : 0;
-    this.mesh.position.set(x, world.groundHeight(x, z) + rough * Math.abs(Math.sin((x + z) * 1.7)) * 0.07, z);
-    const bridgePitch = -Math.atan(bridgeSlopeAt(x, z) * Math.sin(this.heading));
+    this.mesh.position.set(x, world.groundHeight(x, z, this.onBridge) + rough * Math.abs(Math.sin((x + z) * 1.7)) * 0.07, z);
+    const bridgePitch = this.onBridge ? -Math.atan(bridgeSlopeAt(x, z) * Math.sin(this.heading)) : 0;
     this.mesh.rotation.set(bridgePitch + rough * Math.sin(x * 2.1 + z) * 0.012,
       this.heading, rough * Math.sin(z * 1.9) * 0.02, 'YXZ');
   }
