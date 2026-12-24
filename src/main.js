@@ -13,8 +13,10 @@ import { SaveSystem } from './systems/SaveSystem.js';
 import { GameUI } from './ui/GameUI.js';
 
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+const isMobile = navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;
+document.body.classList.toggle('mobile', isMobile);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.5));
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
@@ -30,6 +32,7 @@ const input = new InputManager(canvas);
 const save = () => SaveSystem.save(settings);
 const navigation = new Navigation(world.net);
 let state = 'start'; // 'start', 'playing', 'paused', 'map' or 'shop'
+let orientationResumeState = null;
 
 // Position and direction of whatever the player controls right now
 const focus = () => {
@@ -44,6 +47,9 @@ const mapData = () => ({
 
 const ui = new GameUI({
   settings,
+  input,
+  onMap: () => openMap(),
+  onPause: () => { if (state === 'playing') setState('paused'); },
   onStart(name) {
     settings.name = name;
     save();
@@ -97,6 +103,23 @@ function setState(next) {
 function resume() { setState('playing'); input.lockMouse(); }
 function openMap() { setState('map'); worldMap.open(); }
 
+function syncOrientation() {
+  const portrait = isMobile && window.innerHeight >= window.innerWidth;
+  ui.setOrientationGate(portrait);
+  if (portrait && state === 'playing') {
+    orientationResumeState = 'playing';
+    state = 'paused';
+    input.clear();
+    ui.show('paused');
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else if (!portrait && orientationResumeState) {
+    state = orientationResumeState;
+    orientationResumeState = null;
+    input.clear();
+    ui.show(state);
+  }
+}
+
 canvas.addEventListener('click', () => { if (state === 'playing') input.lockMouse(); });
 
 // Pressing Esc while the mouse is captured releases it, so pause then
@@ -125,7 +148,7 @@ function interact() {
     if (Math.abs(v.speed) > 2) return ui.message('Slow down before getting out.');
     const spot = vehicles.exit([...vehicles.obstacles(v), ...traffic.circles(v.position)]);
     if (!spot) return ui.message('No room to get out here.');
-    player.position.set(spot.x, 0, spot.z);
+    player.position.set(spot.x, world.groundHeight(spot.x, spot.z), spot.z);
     player.model.rotation.y = v.heading;
     player.vy = 0;
     return;
@@ -156,7 +179,7 @@ function nearestVehicle(position) {
 function surface(p) {
   const road = world.net.surfaceAt(p.x, p.z);
   if (road) return road;
-  if (p.x > 10 && p.x < 30) return Math.abs(p.z) < 5.2 ? 'rural' : 'water';
+  if (world.isRiverAt(p.x, p.z)) return 'water';
   return world.areas.some((a) => a.kind !== 'water' && p.x > a.minX && p.x < a.maxX && p.z > a.minZ && p.z < a.maxZ) ? 'field' : null;
 }
 
@@ -168,15 +191,18 @@ function step(dt) {
 
   const v = vehicles.current;
   player.look(dt, input, settings.sensitivity, v);
+  ui.setVehicleControls(!!v);
   if (v) {
-    const throttle = (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
-    const steer = (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0) - (input.isDown('KeyD', 'ArrowRight') ? 1 : 0);
+    const throttle = input.getAxis('forward');
+    const steer = input.getAxis('steer');
     const others = [...vehicles.obstacles(v), ...traffic.circles(v.position)];
     v.drive(dt, throttle, steer, input.isDown('Space'), surface(v.position), world.raining, world, others);
   } else {
     player.update(dt, input, world, [...vehicles.obstacles(), ...traffic.circles(player.position)]);
   }
-  const me = v ? v.circles() : [{ x: player.position.x, z: player.position.z, r: 0.5 }];
+  const me = v ? v.circles() : [{
+    x: player.position.x, y: player.position.y, z: player.position.z, r: 0.5,
+  }];
   traffic.update(dt, [...me, ...vehicles.obstacles(v)]);
   navigation.update(dt, focus(), v?.type === 'boat' ? undefined : v?.type);
 
@@ -196,8 +222,11 @@ function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   if (state === 'map') worldMap.open();
+  syncOrientation();
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', resize);
+if (screen.orientation?.addEventListener) screen.orientation.addEventListener('change', resize);
 resize();
 
 const clock = new THREE.Clock();

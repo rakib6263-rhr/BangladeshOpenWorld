@@ -1,18 +1,43 @@
 import { pointAlong, ZEBRA_CROSSING_DEPTH, ZEBRA_CROSSING_OFFSET } from '../world/RoadNetwork.js';
 
 const STOP_LINE_MARGIN = 1.25;
+const SIGNAL_DECELERATION = 14;
+const YELLOW_REACTION_TIME = 0.05;
 
 export function safeFollowingSpeed(clearance, deceleration = 8) {
   return Math.sqrt(2 * deceleration * Math.max(0, clearance));
 }
 
-export function intersectionApproachSpeed(distanceToNode, stopBuffer, deceleration = 14) {
+export function intersectionApproachSpeed(distanceToNode, stopBuffer, deceleration = SIGNAL_DECELERATION) {
   return Math.sqrt(2 * deceleration * Math.max(0, distanceToNode - stopBuffer));
 }
 
-export function signalStopBuffer(vehicleLength) {
-  const crossingNearEdge = ZEBRA_CROSSING_OFFSET - ZEBRA_CROSSING_DEPTH / 2;
-  return vehicleLength / 2 + crossingNearEdge + STOP_LINE_MARGIN;
+export function vehicleExtentAlong(spec, heading, direction) {
+  const directionLength = Math.hypot(direction.dx, direction.dz);
+  const along = Math.abs(Math.sin(heading) * direction.dx + Math.cos(heading) * direction.dz) / directionLength;
+  const across = Math.abs(Math.sin(heading) * direction.dz - Math.cos(heading) * direction.dx) / directionLength;
+  return along * spec.length / 2 + across * spec.width / 2;
+}
+
+export function frontDistanceToCrossing(distanceToNode, frontExtent) {
+  const crossingFarEdge = ZEBRA_CROSSING_OFFSET + ZEBRA_CROSSING_DEPTH / 2;
+  return distanceToNode - crossingFarEdge - frontExtent;
+}
+
+export function intersectionStopBuffer(spec, heading, direction, hasCrossing) {
+  const crossingFarEdge = hasCrossing ? ZEBRA_CROSSING_OFFSET + ZEBRA_CROSSING_DEPTH / 2 : 0;
+  return vehicleExtentAlong(spec, heading, direction) + crossingFarEdge + STOP_LINE_MARGIN;
+}
+
+export function trafficSpawnRange(edgeLength, startBuffer, endBuffer, minimumClearance = 12) {
+  const minimum = Math.max(minimumClearance, startBuffer);
+  const maximum = edgeLength - Math.max(minimumClearance, endBuffer);
+  return maximum > minimum ? { minimum, maximum } : null;
+}
+
+export function shouldCommitOnYellow(distanceToCrossing, speed, deceleration = SIGNAL_DECELERATION) {
+  const stoppingDistance = speed * speed / (2 * deceleration) + speed * YELLOW_REACTION_TIME;
+  return distanceToCrossing <= 0 || distanceToCrossing <= stoppingDistance;
 }
 
 export function stopAtLine(currentDistance, nextDistance, roadLength, stopBuffer) {

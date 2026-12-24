@@ -2,6 +2,7 @@
 import { Vehicle } from './Vehicle.js';
 import { Builder } from '../world/Builder.js';
 import { resolveCollisions } from '../player/collision.js';
+import { waterwayBankSpots } from './vehicleRules.js';
 
 export class VehicleManager {
   constructor(scene, world) {
@@ -29,22 +30,27 @@ export class VehicleManager {
 
   buildDocks() {
     const b = new Builder();
-    for (const x of [9.4, 30.6]) {
-      for (const z of [-24, 24]) {
-        b.box(3.2, 0.3, 8, '#805334', x, 0.18, z);
-        for (const dx of [-1.25, 1.25]) for (const dz of [-3, 3]) {
-          b.box(0.25, 0.65, 0.25, '#684226', x + dx, -0.05, z + dz);
-        }
-        for (let plank = -3; plank <= 3; plank++) {
-          b.box(3.25, 0.08, 0.12, '#a2784c', x, 0.36, z + plank * 0.95);
-        }
+    const docks = [
+      ...[9.4, 30.6].flatMap((x) => [-24, 24].map((z) => ({ x, z, width: 3.2 }))),
+      ...[-255, 266.8].flatMap((x) => [-132, 0, 132].map((z) => ({ x, z, width: 8 }))),
+    ];
+    for (const { x, z, width } of docks) {
+      b.box(width, 0.3, 8, '#805334', x, 0.18, z);
+      for (const dx of [-width / 2 + 0.25, width / 2 - 0.25]) for (const dz of [-3, 3]) {
+        b.box(0.25, 0.65, 0.25, '#684226', x + dx, -0.05, z + dz);
       }
+      for (let plank = -3; plank <= 3; plank++) {
+        b.box(width + 0.05, 0.08, 0.12, '#a2784c', x, 0.36, z + plank * 0.95);
+      }
+      this.world.docks.push({ minX: x - width / 2, maxX: x + width / 2, minZ: z - 4, maxZ: z + 4 });
     }
     this.scene.add(b.mesh(false));
   }
 
   spawnBoats() {
-    for (const [x, z, heading] of [[28.3, -24, 0], [28.3, 24, Math.PI], [11.7, -24, 0], [11.7, 24, Math.PI]]) {
+    for (const [x, z, heading] of [
+      [28.3, -24, 0], [28.3, 24, Math.PI], [11.7, -24, 0], [11.7, 24, Math.PI],
+    ]) {
       this.add('boat', x, z, heading);
     }
   }
@@ -65,6 +71,7 @@ export class VehicleManager {
 
   add(type, x, z, heading) {
     const v = new Vehicle(type, x, z, heading, this.variant++);
+    v.position.y = type === 'boat' ? 0.08 : this.world.groundHeight(x, z);
     this.scene.add(v.mesh);
     this.list.push(v);
     return v;
@@ -116,12 +123,20 @@ export class VehicleManager {
     const side = v.spec.width / 2 + 0.9, end = v.spec.length / 2 + 0.9;
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
     const spots = v.type === 'boat'
-      ? [{ x: v.position.x < 20 ? 8.8 : 31.2, z: v.position.z }]
+      ? waterwayBankSpots(v.position.x, v.position.z, this.world.waterways)
       : [[fz * side, -fx * side], [-fz * side, fx * side], [-fx * end, -fz * end], [fx * end, fz * end]];
+    if (v.type === 'boat') {
+      const dockDistance = (spot) => Math.min(...this.world.docks.map((dock) => {
+        const dx = Math.max(dock.minX - spot.x, 0, spot.x - dock.maxX);
+        const dz = Math.max(dock.minZ - spot.z, 0, spot.z - dock.maxZ);
+        return Math.hypot(dx, dz);
+      }), Infinity);
+      spots.sort((a, b) => dockDistance(a) - dockDistance(b));
+    }
     for (const spot of spots) {
       const x = v.type === 'boat' ? spot.x : v.position.x + spot[0];
       const z = v.type === 'boat' ? spot.z : v.position.z + spot[1];
-      if (v.type === 'boat' && Math.abs(x - v.position.x) > 8) continue;
+      if (v.type === 'boat' && Math.hypot(x - v.position.x, z - v.position.z) > 8) continue;
       const free = resolveCollisions(x, z, 0.45, this.world.colliders);
       const clearOfVehicles = obstacles.every((o) => Math.hypot(x - o.x, z - o.z) >= 0.45 + o.r);
       if (clearOfVehicles && Math.hypot(free.x - x, free.z - z) < 0.01) {

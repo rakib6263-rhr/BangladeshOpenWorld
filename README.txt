@@ -17,7 +17,12 @@ Esc               pause (also frees the mouse so you can click the minimap)
 
 At the start screen, choose shirt, trousers, skin and hair colors. The pause menu
 lets you reopen character customization. Press E near a passenger boat at a
-river dock to board; use WASD to steer and E again near the bank to get out.
+river dock to board; boats can travel beneath the raised road bridge and around
+the connected city and village waterfronts. Use WASD to steer and E again near
+a dock or bank to get out.
+On phones, rotate to landscape and tap START GAME. Use the virtual joystick to
+walk; touch buttons provide enter/exit, vehicle steering, forward, brake and
+reverse, map, pause and settings controls.
 
 FILES
 index.html, src/styles.css      page and design
@@ -30,4 +35,4 @@ src/map/                        minimap and full map
 src/navigation/                 A* route finding and turn directions
 src/shops/                      showrooms and shops
 src/player, src/systems, src/ui character, keyboard/mouse, saving, menus
-tests/roads.test.js             road and GPS tests (optional, needs Node.js)
+tests/*.test.js                 project regression tests (optional, needs Node.js)

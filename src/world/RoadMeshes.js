@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Builder } from './Builder.js';
 import { ZEBRA_CROSSING_DEPTH, ZEBRA_CROSSING_OFFSET } from './RoadNetwork.js';
+import { bridgeHeightAt } from './Bridge.js';
 
 export function buildRoads(net, random) {
   const base = new Builder();  // footpaths
@@ -18,6 +19,10 @@ export function buildRoads(net, random) {
   };
 
   for (const e of net.edges) {
+    if (e.name === 'Bridge Highway') {
+      buildBridgeRoad(base, paved, e);
+      continue;
+    }
     for (let i = 1; i < e.points.length; i++) {
       const a = e.points[i - 1], b = e.points[i];
       if (e.type === 'mud') {
@@ -69,4 +74,49 @@ export function buildRoads(net, random) {
   const meshes = { base: base.mesh(false), paved: paved.mesh(false), mud: mud.mesh(false), puddles: puddles.mesh(false) };
   group.add(meshes.base, meshes.paved, meshes.mud, meshes.puddles);
   return { group, meshes };
+}
+
+function buildBridgeRoad(base, paved, edge) {
+  const start = edge.points[0], end = edge.points[edge.points.length - 1];
+  const forward = end.x >= start.x;
+  const knots = [start.x, -20, 10, 30, 60, end.x]
+    .filter((x, i, values) => x >= Math.min(start.x, end.x) && x <= Math.max(start.x, end.x) &&
+      values.indexOf(x) === i)
+    .sort((a, b) => forward ? a - b : b - a);
+  const zAt = (x) => start.z + (end.z - start.z) * (x - start.x) / (end.x - start.x);
+
+  for (let i = 1; i < knots.length; i++) {
+    const x1 = knots[i - 1], x2 = knots[i];
+    const z1 = zAt(x1), z2 = zAt(x2);
+    const y1 = bridgeHeightAt(x1, z1), y2 = bridgeHeightAt(x2, z2);
+    const dx = x2 - x1, dz = z2 - z1, dy = y2 - y1;
+    const horizontalLength = Math.hypot(dx, dz);
+    const length = Math.hypot(horizontalLength, dy);
+    const angle = Math.atan2(dy, dx);
+    const midX = (x1 + x2) / 2, midY = (y1 + y2) / 2, midZ = (z1 + z2) / 2;
+
+    base.box(length, 0.36, edge.width + 2, '#9c8462', midX, midY - 0.22, midZ, 0, 0, angle);
+    paved.box(length, 0.08, edge.width, '#3c3f44', midX, midY - 0.04, midZ, 0, 0, angle);
+    for (const side of [-1, 1]) {
+      paved.box(length, 0.035, 0.15, '#d8d8d0', midX, midY + 0.025,
+        midZ + side * (edge.width / 2 - 0.4), 0, 0, angle);
+      if (Math.min(x1, x2) >= -20 && Math.max(x1, x2) <= 60) {
+        paved.box(length, 1.1, 0.2, '#d8d2c4', midX, midY + 0.65,
+          midZ + side * 5.2, 0, 0, angle);
+      }
+    }
+
+    for (let s = 4; s < horizontalLength - 2; s += 7) {
+      const t = s / horizontalLength;
+      const x = x1 + dx * t, z = z1 + dz * t;
+      paved.box(2.5, 0.035, 0.2, '#f1ead2', x, bridgeHeightAt(x, z) + 0.025, z, 0, 0, angle);
+    }
+  }
+
+  for (let x = -20; x <= 60; x += 5) {
+    const y = bridgeHeightAt(x, zAt(x)) + 0.58;
+    for (const side of [-1, 1]) {
+      paved.box(0.22, 1.1, 0.24, '#d8d2c4', x, y, zAt(x) + side * 5.2);
+    }
+  }
 }

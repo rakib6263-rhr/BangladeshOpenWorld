@@ -88,8 +88,8 @@ export class Player {
   }
 
   update(dt, input, world, obstacles) {
-    const forward = (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
-    const side = (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
+    const forward = input.getAxis('forward');
+    const side = input.getAxis('side');
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     let dx = -sin * forward + cos * side;
     let dz = -cos * forward - sin * side;
@@ -108,6 +108,7 @@ export class Player {
       next = resolveCircleCollisions(next.x, next.z, RADIUS, obstacles, pos);
       next = resolveCollisions(next.x, next.z, RADIUS, world.colliders);
       next = resolveCircleCollisions(next.x, next.z, RADIUS, obstacles, pos);
+      if (world.isPlayerOverRiver(next.x, next.z, RADIUS)) next = { x: pos.x, z: pos.z };
       pos.x = next.x;
       pos.z = next.z;
       // Turn smoothly towards the walking direction (shortest way round)
@@ -117,10 +118,15 @@ export class Player {
       this.walkTime += dt * speed * 2.2;
     }
 
-    if (input.pressed.has('Space') && pos.y === 0) this.vy = JUMP;
+    const groundY = world.groundHeight(pos.x, pos.z);
+    const grounded = pos.y <= groundY + 0.001;
+    if (input.pressed.has('Space') && grounded) this.vy = JUMP;
     this.vy -= GRAVITY * dt;
-    pos.y = Math.max(0, pos.y + this.vy * dt);
-    if (pos.y === 0) this.vy = 0;
+    pos.y = Math.max(groundY, pos.y + this.vy * dt);
+    if (pos.y <= groundY + 0.001) {
+      pos.y = groundY;
+      this.vy = 0;
+    }
 
     const swing = length > 0 ? Math.sin(this.walkTime) * (speed === RUN ? 0.9 : 0.55) : 0;
     this.legs[0].rotation.x = swing;

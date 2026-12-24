@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Builder } from '../world/Builder.js';
+import { bridgeSlopeAt } from '../world/Bridge.js';
 import { resolveCollisions, resolveCircleCollisions } from '../player/collision.js';
-import { boatBounds, roadVehicleBlockedByWater } from './vehicleRules.js';
+import { boatFitsWater, roadVehicleBlockedByWater } from './vehicleRules.js';
 
 // speed in metres/second. mud = how much speed is kept on muddy roads.
 export const VEHICLE_TYPES = {
@@ -150,7 +151,6 @@ export class Vehicle {
     this.mesh.castShadow = true;
     this.heading = heading;
     this.speed = 0;
-    this.waterZone = z < 0 ? -1 : 1;
     this.mesh.position.set(x, 0, z);
     this.mesh.rotation.y = heading;
   }
@@ -169,7 +169,8 @@ export class Vehicle {
     const n = Math.max(2, Math.ceil(reach / r) + 1);
     return Array.from({ length: n }, (_, i) => {
       const o = -reach + (2 * reach * i) / (n - 1);
-      return { offset: o, r, x: x + Math.sin(heading) * o, z: z + Math.cos(heading) * o };
+      return { offset: o, r, x: x + Math.sin(heading) * o, y: this.position.y,
+        z: z + Math.cos(heading) * o };
     });
   }
 
@@ -209,9 +210,12 @@ export class Vehicle {
     }
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
+      const height = world.groundHeight(x, z);
+      const sameLevel = others.filter((other) =>
+        other.y === undefined || Math.abs(other.y - height) < 2.5);
       for (const c of this.circles(x, z)) {
         let fixed = resolveCollisions(c.x, c.z, c.r, world.colliders);
-        fixed = resolveCircleCollisions(fixed.x, fixed.z, c.r, others, {
+        fixed = resolveCircleCollisions(fixed.x, fixed.z, c.r, sameLevel, {
           x: this.position.x + Math.sin(this.heading) * (c.offset || 0),
           z: this.position.z + Math.cos(this.heading) * (c.offset || 0),
         });
@@ -227,11 +231,12 @@ export class Vehicle {
       this.speed *= pushed > Math.abs(this.speed) * dt * 0.5 ? 0 : 0.95;
       this.heading = oldHeading + (this.heading - oldHeading) * 0.5;
     }
-    this.mesh.position.set(x, 0, z);
     // Bumpy ride on unpaved ground
     const rough = surface === 'mud' || surface === 'field' ? Math.min(1, Math.abs(this.speed) / 4) : 0;
-    this.mesh.position.y = rough * Math.abs(Math.sin((x + z) * 1.7)) * 0.07;
-    this.mesh.rotation.set(rough * Math.sin(x * 2.1 + z) * 0.012, this.heading, rough * Math.sin(z * 1.9) * 0.02, 'YXZ');
+    this.mesh.position.set(x, world.groundHeight(x, z) + rough * Math.abs(Math.sin((x + z) * 1.7)) * 0.07, z);
+    const bridgePitch = -Math.atan(bridgeSlopeAt(x, z) * Math.sin(this.heading));
+    this.mesh.rotation.set(bridgePitch + rough * Math.sin(x * 2.1 + z) * 0.012,
+      this.heading, rough * Math.sin(z * 1.9) * 0.02, 'YXZ');
   }
 
   driveBoat(dt, throttle, steer, brake, world, others) {
@@ -240,13 +245,22 @@ export class Vehicle {
     else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 1.1 * dt);
     this.speed = THREE.MathUtils.clamp(this.speed, -2.5, this.spec.speed);
     const turn = Math.min(1, Math.abs(this.speed) / 2.5);
+    const oldHeading = this.heading;
     this.heading += steer * this.spec.turn * turn * Math.sign(this.speed) * dt;
 
-    const bounds = boatBounds(this.waterZone, world.bounds, this.spec);
-    let x = THREE.MathUtils.clamp(this.position.x + Math.sin(this.heading) * this.speed * dt, bounds.minX, bounds.maxX);
-    let z = THREE.MathUtils.clamp(this.position.z + Math.cos(this.heading) * this.speed * dt, bounds.minZ, bounds.maxZ);
+    let x = this.position.x + Math.sin(this.heading) * this.speed * dt;
+    let z = this.position.z + Math.cos(this.heading) * this.speed * dt;
+    if (!boatFitsWater(this.circles(x, z, this.heading), world.waterways)) {
+      if (!boatFitsWater(this.circles(this.position.x, this.position.z, this.heading), world.waterways)) {
+        this.heading = oldHeading;
+      }
+      this.speed = 0;
+      x = this.position.x;
+      z = this.position.z;
+    }
     const circles = this.circles(x, z, this.heading);
     const blocked = circles.some((circle) => others.some((other) =>
+      (other.y === undefined || Math.abs(other.y - this.position.y) < 2.5) &&
       Math.hypot(circle.x - other.x, circle.z - other.z) < circle.r + other.r));
     if (blocked) {
       this.speed = 0;

@@ -6,13 +6,18 @@ import { buildVillage } from './Village.js';
 import { buildPlaces } from './Places.js';
 import { LOCATIONS } from './Locations.js';
 import { Builder, seeded } from './Builder.js';
+import { bridgeHeightAt } from './Bridge.js';
+import { RIVER_WATERWAYS } from './RiverNetwork.js';
+import { pointInRiver } from '../vehicles/vehicleRules.js';
 
 export class World {
   constructor(scene) {
     this.scene = scene;
-    this.bounds = { minX: -250, maxX: 262, minZ: -168, maxZ: 168 };
+    this.bounds = { minX: -280, maxX: 285, minZ: -230, maxZ: 230 };
     this.colliders = [];
     this.areas = [];   // fields and water, shared with the maps
+    this.waterways = RIVER_WATERWAYS;
+    this.docks = [];
     this.random = seeded(11);
     this.builder = new Builder();
     this.net = createRoadNetwork();
@@ -48,7 +53,7 @@ export class World {
 
   addGround() {
     const patch = (minX, maxX, color, y) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, 400), new THREE.MeshLambertMaterial({ color }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, 500), new THREE.MeshLambertMaterial({ color }));
       m.rotation.x = -Math.PI / 2;
       m.position.set((minX + maxX) / 2, y, 0);
       m.receiveShadow = true;
@@ -60,20 +65,55 @@ export class World {
 
   addRiver() {
     const b = this.builder;
-    this.areas.push({ kind: 'water', minX: 10, maxX: 30, minZ: -175, maxZ: 175 });
-    b.flat(20, 350, '#4b91a8', 20, 0.01, 0);
-    b.flat(22, 9.6, '#55585d', 20, 0.05, 0); // bridge deck
-    for (const z of [-5.2, 5.2]) {
-      b.box(22, 0.25, 0.3, '#d8d2c4', 20, 1.1, z);
-      for (let x = 10; x <= 30; x += 2) b.box(0.3, 1.1, 0.3, '#d8d2c4', x, 0.55, z);
+    for (const waterway of this.waterways) {
+      const halfWidth = waterway.width / 2;
+      for (let i = 1; i < waterway.points.length; i++) {
+        const a = waterway.points[i - 1], c = waterway.points[i];
+        const dx = c.x - a.x, dz = c.z - a.z, length = Math.hypot(dx, dz);
+        const nx = dz / length, nz = -dx / length;
+        b.flat(waterway.width, length, '#4b91a8', (a.x + c.x) / 2, 0.01,
+          (a.z + c.z) / 2, Math.atan2(dx, dz));
+        this.areas.push({
+          kind: 'water',
+          minX: Math.min(a.x, c.x) - Math.abs(nx) * halfWidth,
+          maxX: Math.max(a.x, c.x) + Math.abs(nx) * halfWidth,
+          minZ: Math.min(a.z, c.z) - Math.abs(nz) * halfWidth,
+          maxZ: Math.max(a.z, c.z) + Math.abs(nz) * halfWidth,
+        });
+      }
+      for (const p of waterway.points.slice(1, -1)) {
+        b.disc(halfWidth, '#4b91a8', p.x, 0.011, p.z);
+        this.areas.push({
+          kind: 'water', minX: p.x - halfWidth, maxX: p.x + halfWidth,
+          minZ: p.z - halfWidth, maxZ: p.z + halfWidth,
+        });
+      }
     }
-    // Two boat shapes
-    for (const z of [-45, 60]) {
-      b.box(2, 0.6, 7, '#6b4226', 18, 0.35, z);
-      b.cylinder(1, 3, '#c9a35a', 18, 1, z, Math.PI / 2);
+
+    for (const [x, z] of [[8.5, -45], [31.5, 60]]) {
+      b.box(2, 0.6, 7, '#6b4226', x, 0.35, z);
+      b.cylinder(1, 3, '#c9a35a', x, 1, z, Math.PI / 2);
     }
-    this.solid(20, -90.1, 20, 169.8, 0.5);
-    this.solid(20, 90.1, 20, 169.8, 0.5);
+
+    for (const x of [9.4, 30.6]) {
+      for (const z of [-5.7, 5.7]) {
+        b.box(0.9, 6.3, 0.9, '#9a8a72', x, 3.15, z);
+        this.solid(x, z, 0.9, 0.9, 6.3);
+      }
+    }
+  }
+
+  groundHeight(x, z) { return bridgeHeightAt(x, z); }
+
+  isRiverAt(x, z, margin = 0) {
+    return pointInRiver(x, z, this.waterways, margin);
+  }
+
+  isPlayerOverRiver(x, z, radius) {
+    if (this.groundHeight(x, z) > 0.1 || !this.isRiverAt(x, z, radius)) return false;
+    return !this.docks.some((dock) =>
+      x >= dock.minX - radius && x <= dock.maxX + radius &&
+      z >= dock.minZ - radius && z <= dock.maxZ + radius);
   }
 
   addRain() {

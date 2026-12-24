@@ -1,21 +1,25 @@
 // Traffic vehicles, traffic lights, traffic police and pedestrians. All follow the RoadNetwork.
 // Bangladesh drives on the LEFT.
 import * as THREE from 'three';
-import { Vehicle } from '../vehicles/Vehicle.js';
+import { Vehicle, VEHICLE_TYPES } from '../vehicles/Vehicle.js';
 import { pointAlong } from '../world/RoadNetwork.js';
+import { bridgeSlopeAt } from '../world/Bridge.js';
 import { Builder, seeded } from '../world/Builder.js';
 import {
-  advanceTrafficSpeed, canEnterIntersection, chooseAvailableRoad, connectedRoadChoices,
+  advanceTrafficSpeed, canEnterIntersection, chooseAvailableRoad, connectedRoadChoices, frontDistanceToCrossing,
+  intersectionStopBuffer, trafficSpawnRange,
   hasCircleCollision, intersectionApproachSpeed, lanePosition, makeTurnTransition,
-  safeFollowingSpeed, signalStopBuffer, stopAtLine, trafficRecoveryDue, turnPoint,
-  updateProgress, vehicleBodyCircles,
+  safeFollowingSpeed, shouldCommitOnYellow, stopAtLine, trafficRecoveryDue, turnPoint,
+  updateProgress, vehicleBodyCircles, vehicleExtentAlong,
 } from './trafficSafety.js';
 
 const SIGNAL_NODES = ['C12', 'C22', 'C11', 'C23'];
 const POLICE_NODES = ['C12', 'C22'];
 const CITY_MIX = ['rickshaw', 'car', 'auto', 'rickshaw', 'motorcycle', 'bus', 'car', 'auto', 'truck', 'rickshaw', 'motorcycle'];
 const VILLAGE_MIX = ['rickshaw', 'van', 'bicycle', 'motorcycle', 'tractor', 'rickshaw'];
-const CYCLE = 24; // seconds: 10 green, 2 yellow for each direction
+const GREEN_DURATION = 10;
+const YELLOW_DURATION = 3;
+const CYCLE = 2 * (GREEN_DURATION + YELLOW_DURATION);
 
 export class TrafficManager {
   constructor(scene, world) {
@@ -41,14 +45,28 @@ export class TrafficManager {
       const type = mix[made % mix.length];
       const edge = edges[Math.floor(this.random() * edges.length)];
       if (!this.net.allows(edge, type)) continue;
+      const forward = this.random() < 0.5;
+      const startNode = forward ? edge.a : edge.b;
+      const endNode = forward ? edge.b : edge.a;
+      const start = lanePosition(edge, forward, 0);
+      const end = lanePosition(edge, forward, edge.length);
+      const spec = VEHICLE_TYPES[type];
+      const range = trafficSpawnRange(
+        edge.length,
+        intersectionStopBuffer(spec, start.heading, start, this.net.nodes.get(startNode).area === 'city'),
+        intersectionStopBuffer(spec, end.heading, end, this.net.nodes.get(endNode).area === 'city'),
+      );
+      if (!range) continue;
       const agent = {
-        edge, forward: this.random() < 0.5, s: 12 + this.random() * (edge.length - 24),
+        edge, forward, s: range.minimum + this.random() * (range.maximum - range.minimum),
         speed: 0, laneOffset: 1, area, nextEdge: null, stalledFor: 0,
+        signalCommitNode: null, reservedNode: null,
       };
       const p = this.lanePoint(agent);
       // Keep new traffic clear of junctions, other traffic and the player's spawn.
       if (Math.hypot(p.x + 125, p.z) < 25) continue;
       agent.vehicle = new Vehicle(type, p.x, p.z, p.heading, made);
+      agent.vehicle.position.y = this.world.groundHeight(p.x, p.z);
       const body = agent.vehicle.circles();
       if (this.agents.some((o) => hasCircleCollision(body, o.vehicle.circles(), 3))) continue;
       agent.vehicle.setOccupied(true);
@@ -68,15 +86,32 @@ export class TrafficManager {
 
   greenAxis() {
     const t = this.time % CYCLE;
-    if (t < 10) return 'x';
-    if (t < 12) return null;
-    if (t < 22) return 'z';
+    if (t < GREEN_DURATION) return 'x';
+    if (t < GREEN_DURATION + YELLOW_DURATION) return null;
+    if (t < 2 * GREEN_DURATION + YELLOW_DURATION) return 'z';
     return null;
   }
 
+  yellowAxis() {
+    const t = this.time % CYCLE;
+    if (t >= GREEN_DURATION && t < GREEN_DURATION + YELLOW_DURATION) return 'x';
+    if (t >= 2 * GREEN_DURATION + YELLOW_DURATION) return 'z';
+    return null;
+  }
+
+  hasYellowClearance(axis) {
+    return !!axis && this.agents.some((agent) => {
+      const nodeId = agent.reservedNode || agent.signalCommitNode;
+      if (!SIGNAL_NODES.includes(nodeId)) return false;
+      const p = this.lanePoint(agent);
+      return (Math.abs(p.dx) > Math.abs(p.dz) ? 'x' : 'z') === axis;
+    });
+  }
+
   update(dt, playerCircles) {
-    this.time += dt;
+    if (!this.hasYellowClearance(this.yellowAxis())) this.time += dt;
     const green = this.greenAxis();
+    const yellow = this.yellowAxis();
     for (const a of this.agents) {
       const v = a.vehicle;
       const p = this.lanePoint(a);
@@ -84,8 +119,11 @@ export class TrafficManager {
       if (this.world.raining && a.edge.type === 'mud') target *= 0.7;
       const endNode = a.forward ? a.edge.b : a.edge.a;
       const toEnd = a.edge.length - a.s;
-      const obstacles = playerCircles.concat(this.agents.filter((o) => o !== a).flatMap((o) => o.vehicle.circles()));
-      const front = v.spec.length / 2;
+      const obstacles = playerCircles.concat(this.agents
+        .filter((o) => o !== a).flatMap((o) => o.vehicle.circles()))
+        .filter((circle) => circle.y === undefined ||
+          Math.abs(circle.y - this.world.groundHeight(v.position.x, v.position.z)) < 2.5);
+      const front = vehicleExtentAlong(v.spec, p.heading, p);
       const blockers = obstacles.map((c) => {
         const rx = c.x - v.position.x, rz = c.z - v.position.z;
         const ahead = rx * p.dx + rz * p.dz;
@@ -104,21 +142,39 @@ export class TrafficManager {
       }
 
       const signalized = SIGNAL_NODES.includes(endNode);
-      const greenForRoad = green === (Math.abs(p.dx) > Math.abs(p.dz) ? 'x' : 'z');
       const exitBlocked = a.nextEdge
         ? this.exitLaneBlocked(a, endNode, a.nextEdge, obstacles)
         : true;
       const intersectionOccupied = this.agents.some((other) =>
-        other !== a && other.junctionNode === endNode);
+        other !== a && (other.junctionNode === endNode ||
+          other.reservedNode === endNode || other.signalCommitNode === endNode));
+      const reserved = a.reservedNode === endNode;
+      const approachAxis = Math.abs(p.dx) > Math.abs(p.dz) ? 'x' : 'z';
+      const greenForRoad = green === approachAxis;
+      const yellowForRoad = yellow === approachAxis;
+      const node = this.net.nodes.get(endNode);
+      const hasCrossing = node.area === 'city';
+      const stopBuffer = intersectionStopBuffer(v.spec, p.heading, p, hasCrossing);
+      const distanceToCrossing = hasCrossing
+        ? frontDistanceToCrossing(toEnd, front)
+        : Infinity;
+      const retainedCommit = a.signalCommitNode === endNode &&
+        shouldCommitOnYellow(distanceToCrossing, a.speed);
+      const newCommit = signalized && yellowForRoad && !exitBlocked && !intersectionOccupied && !blocker &&
+        shouldCommitOnYellow(distanceToCrossing, a.speed);
+      const signalCommit = retainedCommit || newCommit;
+      if (signalCommit) a.signalCommitNode = endNode;
+      else if (a.signalCommitNode === endNode) a.signalCommitNode = null;
       const mayEnter = canEnterIntersection({
-        signalized, green: greenForRoad, occupied: intersectionOccupied, exitBlocked,
+        signalized, green: greenForRoad || signalCommit || reserved,
+        occupied: !reserved && intersectionOccupied, exitBlocked: !reserved && exitBlocked,
       });
-      const stopBuffer = signalized ? signalStopBuffer(v.spec.length) : front + 2;
       if (toEnd < 18) target = Math.min(target, 5);
       if (!mayEnter) {
         target = Math.min(target, intersectionApproachSpeed(toEnd, stopBuffer));
-        if (signalized && !greenForRoad) waitingReason = 'signal';
+        if (signalized && !greenForRoad && !signalCommit) waitingReason = 'signal';
         else if (exitBlocked) waitingReason = 'exit';
+        else if (intersectionOccupied) waitingReason = 'junction';
         else waitingReason = 'junction';
       }
 
@@ -127,6 +183,7 @@ export class TrafficManager {
       const previous = {
         edge: a.edge, forward: a.forward, s: a.s, turnTransition: a.turnTransition,
         nextEdge: a.nextEdge, junctionNode: a.junctionNode,
+        signalCommitNode: a.signalCommitNode, reservedNode: a.reservedNode,
       };
       let nextS = a.s + a.speed * dt;
       if (!mayEnter) {
@@ -137,6 +194,11 @@ export class TrafficManager {
         this.chooseNextRoad(a, endNode, nextS - a.edge.length);
         nextS = a.s;
         a.junctionNode = endNode;
+        a.signalCommitNode = null;
+        a.reservedNode = null;
+      } else if (mayEnter && nextS >= a.edge.length - stopBuffer) {
+        a.signalCommitNode = null;
+        a.reservedNode = endNode;
       }
       a.s = nextS;
       let next = this.lanePoint(a);
@@ -150,8 +212,10 @@ export class TrafficManager {
       if (a.turnTransition && a.s >= a.turnTransition.length) a.turnTransition = null;
       v.position.x = next.x;
       v.position.z = next.z;
+      v.position.y = this.world.groundHeight(next.x, next.z);
       v.heading = next.heading;
-      v.mesh.rotation.y = v.heading;
+      v.mesh.rotation.set(-Math.atan(bridgeSlopeAt(next.x, next.z) * Math.sin(v.heading)),
+        v.heading, 0, 'YXZ');
 
       if (a.junctionNode) {
         const node = this.net.nodes.get(a.junctionNode);
@@ -159,7 +223,8 @@ export class TrafficManager {
       }
       updateProgress(a, v.position, dt, waitingReason);
     }
-    this.updatePedestrians(dt, playerCircles);
+    this.updatePedestrians(dt, playerCircles.filter((circle) =>
+      circle.y === undefined || circle.y < 2.5));
     this.updateSignals(green);
   }
 
@@ -295,8 +360,7 @@ export class TrafficManager {
   }
 
   updateSignals(green) {
-    const t = this.time % CYCLE;
-    const yellow = (t >= 10 && t < 12) ? 'x' : t >= 22 ? 'z' : null;
+    const yellow = this.yellowAxis();
     for (const { lamp, axis } of this.lamps) {
       lamp.material.color.set(green === axis ? 0x18d84a : yellow === axis ? 0xffc400 : 0xe0182d);
     }

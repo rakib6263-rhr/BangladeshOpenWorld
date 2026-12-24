@@ -1,17 +1,58 @@
 import assert from 'node:assert';
-import { boatBounds, roadVehicleBlockedByWater } from '../src/vehicles/vehicleRules.js';
+import { boatFitsWater, pointInRiver, roadVehicleBlockedByWater, waterwayBankSpots } from '../src/vehicles/vehicleRules.js';
+import { bridgeHeightAt, bridgeSlopeAt } from '../src/world/Bridge.js';
+import { RIVER_WATERWAYS } from '../src/world/RiverNetwork.js';
 
 assert.strictEqual(roadVehicleBlockedByWater(9, 10.2, 20), true, 'road vehicles cannot enter open water');
 assert.strictEqual(roadVehicleBlockedByWater(9, 10.2, 0), false, 'the marked bridge remains traversable');
 assert.strictEqual(roadVehicleBlockedByWater(31, 29.8, -16), true, 'the far bank is also protected');
 assert.strictEqual(roadVehicleBlockedByWater(30, 30.2, 20), false, 'vehicles can drive away from the bank');
 assert.strictEqual(roadVehicleBlockedByWater(30, 29.8, 20), true, 'vehicles cannot re-enter from the bank');
+assert.strictEqual(roadVehicleBlockedByWater(-249, -252, 0), true, 'cars cannot enter the city perimeter channel');
+assert.strictEqual(roadVehicleBlockedByWater(262, 264, 0), true, 'cars cannot enter the village perimeter channel');
 
 const spec = { width: 2.4, length: 6.5 };
-const northBounds = boatBounds(-1, { minZ: -168, maxZ: 168 }, spec);
-const southBounds = boatBounds(1, { minZ: -168, maxZ: 168 }, spec);
-assert.ok(northBounds.minX > 10 && northBounds.maxX < 30);
-assert.ok(northBounds.maxZ < -8, 'boat hull remains clear of the bridge');
-assert.ok(southBounds.minZ > 8, 'south-bank boat hull remains clear of the bridge');
-assert.ok(northBounds.minZ > -175 && southBounds.maxZ < 175);
-console.log('Boat and road-water boundary tests passed');
+const radius = spec.width / 2 + 0.05;
+const boatBody = (z, heading) => [-2, 0, 2].map((offset) => ({
+  x: 20 + Math.sin(heading) * offset,
+  z: z + Math.cos(heading) * offset,
+  r: radius,
+}));
+assert.ok(boatFitsWater(boatBody(-3, 0), RIVER_WATERWAYS),
+  'a northbound boat fits beneath the bridge');
+assert.ok(boatFitsWater(boatBody(3, Math.PI), RIVER_WATERWAYS),
+  'a southbound boat fits beneath the bridge');
+assert.ok(bridgeHeightAt(20, 0) - (0.08 + 1.9) > 4,
+  'the bridge deck has clearance above a boat cabin');
+assert.strictEqual(roadVehicleBlockedByWater(9, 11, 0), false,
+  'cars can use the bridge crossing');
+assert.ok(bridgeHeightAt(-5, 0) > 0 && bridgeHeightAt(45, 0) > 0,
+  'both bridge approaches rise gradually');
+assert.ok(bridgeSlopeAt(-5, 0) > 0 && bridgeSlopeAt(45, 0) < 0,
+  'vehicle pitch follows the rising and falling bridge ramps');
+assert.strictEqual(bridgeHeightAt(20, 6), 0, 'the bridge elevation is limited to its road deck');
+
+for (const [x, z, label] of [
+  [20, 0, 'main river'],
+  [11, 90, 'city waterfront'],
+  [-258, 0, 'city perimeter'],
+  [29, 90, 'village waterfront'],
+  [270, 0, 'village perimeter'],
+  [0, -180, 'northern connector'],
+  [0, 180, 'southern connector'],
+]) {
+  assert.ok(pointInRiver(x, z, RIVER_WATERWAYS), `${label} is connected water`);
+}
+for (const [x, z] of [
+  [20, -180], [-258, -180], [-258, 180], [20, 180],
+  [55, -180], [270, -180], [270, 180], [55, 180],
+]) {
+  assert.ok(pointInRiver(x, z, RIVER_WATERWAYS), `river junction (${x}, ${z}) remains connected`);
+}
+assert.strictEqual(pointInRiver(8, 0, RIVER_WATERWAYS), false,
+  'boats cannot leave the channel onto land');
+
+const villageBanks = waterwayBankSpots(28.3, -24, RIVER_WATERWAYS);
+assert.ok(villageBanks.some((bank) => Math.hypot(bank.x - 30.6, bank.z + 24) < 1),
+  'boats can exit at the village-side river dock');
+console.log('Boat navigation and bridge clearance tests passed');

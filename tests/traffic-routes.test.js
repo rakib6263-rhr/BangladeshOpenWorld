@@ -1,9 +1,10 @@
 import assert from 'node:assert';
-import { createRoadNetwork } from '../src/world/RoadNetwork.js';
+import { createRoadNetwork, pointAlong, ZEBRA_CROSSING_DEPTH, ZEBRA_CROSSING_OFFSET } from '../src/world/RoadNetwork.js';
 import {
   advanceTrafficSpeed, canEnterIntersection, chooseAvailableRoad, connectedRoadChoices,
-  hasCircleCollision, intersectionApproachSpeed, lanePosition, makeTurnTransition,
-  signalStopBuffer, stopAtLine, trafficRecoveryDue, turnPoint, updateProgress, vehicleBodyCircles,
+  frontDistanceToCrossing, hasCircleCollision, intersectionApproachSpeed, intersectionStopBuffer,
+  lanePosition, makeTurnTransition, shouldCommitOnYellow, stopAtLine, trafficRecoveryDue,
+  trafficSpawnRange, turnPoint, updateProgress, vehicleBodyCircles, vehicleExtentAlong,
 } from '../src/traffic/trafficSafety.js';
 
 const net = createRoadNetwork();
@@ -22,6 +23,53 @@ assert.ok(east.z < 0, 'eastbound traffic keeps left on the north side');
 assert.ok(west.z > 0, 'westbound traffic keeps left on the south side');
 assert.ok(east.heading > 0 && east.heading < Math.PI, 'heading follows eastbound road geometry');
 assert.ok(Math.abs(Math.abs(west.heading) - Math.PI / 2) < 1e-9, 'heading reverses with road travel direction');
+
+for (const edge of net.edges) {
+  for (const forward of [true, false]) {
+    const distance = edge.length / 2;
+    const lane = lanePosition(edge, forward, distance);
+    const center = pointAlong(edge.points, forward ? distance : edge.length - distance);
+    const leftDot = (lane.x - center.x) * lane.dz - (lane.z - center.z) * lane.dx;
+    assert.ok(leftDot > 0, `${edge.id} keeps ${forward ? 'forward' : 'reverse'} traffic in its left lane`);
+  }
+}
+
+assert.strictEqual(vehicleExtentAlong({ length: 4, width: 2 }, 0, { dx: 0, dz: 1 }), 2);
+assert.strictEqual(vehicleExtentAlong({ length: 4, width: 2 }, 0, { dx: 1, dz: 0 }), 1);
+const crossingFarEdge = ZEBRA_CROSSING_OFFSET + ZEBRA_CROSSING_DEPTH / 2;
+for (const node of net.nodes.values()) {
+  if (node.area !== 'city') continue;
+  for (const edge of net.adjacency.get(node.id)) {
+    const forward = edge.b === node.id;
+    const approach = lanePosition(edge, forward, edge.length);
+    for (const spec of [
+      { length: 1.8, width: 0.6 }, { length: 4.2, width: 2 },
+      { length: 7.5, width: 2.7 }, { length: 9.5, width: 2.8 },
+    ]) {
+      const extent = vehicleExtentAlong(spec, approach.heading, approach);
+      const stopBuffer = intersectionStopBuffer(spec, approach.heading, approach, true);
+      assert.ok(frontDistanceToCrossing(stopBuffer, extent) >= 1.25 - 1e-8,
+        `${edge.id} approach at ${node.id} holds its full vehicle body outside the zebra`);
+      assert.ok(Math.abs(stopBuffer - extent - crossingFarEdge - 1.25) < 1e-8,
+        'the stop line includes vehicle extent before the crossing upstream edge and safety margin');
+      assert.ok(Math.abs(intersectionStopBuffer(spec, approach.heading, approach, false) - extent - 1.25) < 1e-8,
+        'unmarked intersections retain a vehicle-sized stop line');
+    }
+  }
+}
+assert.ok(!shouldCommitOnYellow(2, 5), 'a vehicle able to stop before the crossing remains stopped on yellow');
+assert.ok(shouldCommitOnYellow(1, 5), 'a vehicle unable to stop safely clears the crossing on yellow');
+assert.ok(shouldCommitOnYellow(-0.1, 0), 'a vehicle already entering the crossing clears instead of stopping on it');
+const busSpec = { length: 9.5, width: 2.8 };
+const busExtent = vehicleExtentAlong(busSpec, Math.PI / 2, { dx: 1, dz: 0 });
+const busSpawnBuffer = intersectionStopBuffer(busSpec, Math.PI / 2, { dx: 1, dz: 0 }, true);
+const busSpawnRange = trafficSpawnRange(60, busSpawnBuffer, busSpawnBuffer);
+assert.ok(busSpawnRange && busSpawnRange.minimum > 12,
+  'city traffic spawn positions account for the longest vehicle at both zebra crossings');
+assert.ok(frontDistanceToCrossing(busSpawnRange.minimum, busExtent) >= 1.25 - 1e-8);
+assert.ok(frontDistanceToCrossing(60 - busSpawnRange.maximum, busExtent) >= 1.25 - 1e-8);
+assert.strictEqual(trafficSpawnRange(24, busSpawnBuffer, busSpawnBuffer), null,
+  'short edges do not place long vehicles inside a junction or crossing');
 
 const junction = 'C22';
 const incoming = net.adjacency.get(junction).find((edge) => edge.a === 'C12' || edge.b === 'C12');
@@ -42,14 +90,11 @@ assert.strictEqual(canEnterIntersection({ signalized: false, green: true, occupi
 assert.strictEqual(canEnterIntersection({ signalized: false, green: true, occupied: false, exitBlocked: true }), false);
 assert.strictEqual(intersectionApproachSpeed(5, 5), 0);
 assert.ok(intersectionApproachSpeed(10, 5) > 0, 'approach braking permits movement when clear');
-for (const length of [4.2, 7.5, 9.5]) {
-  assert.ok(signalStopBuffer(length) - length / 2 > 6.1,
-    `vehicle body of length ${length} stops before the painted zebra crossing`);
-}
-const stoppedBus = stopAtLine(40, 51, 60, signalStopBuffer(9.5));
+const busStopBuffer = intersectionStopBuffer(busSpec, 0, { dx: 0, dz: 1 }, true);
+const stoppedBus = stopAtLine(40, 51, 60, busStopBuffer);
 assert.ok(stoppedBus.distance >= 40, 'red-light handling never moves a vehicle backwards');
-assert.ok(stoppedBus.distance <= 60 - signalStopBuffer(9.5), 'red-light handling clamps before the vehicle-specific stop line');
-assert.strictEqual(stopAtLine(49, 51, 60, signalStopBuffer(9.5)).distance, 49,
+assert.ok(stoppedBus.distance <= 60 - busStopBuffer, 'red-light handling clamps before the vehicle-specific stop line');
+assert.strictEqual(stopAtLine(49, 51, 60, busStopBuffer).distance, 49,
   'an already-overshot vehicle is held in place instead of teleported backwards');
 
 const turn = {

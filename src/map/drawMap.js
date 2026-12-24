@@ -18,7 +18,9 @@ export function drawMap(g, width, height, view, data) {
   g.fillStyle = '#dfe8d3';
   g.fillRect(0, 0, width, height);
   g.fillStyle = '#e2ddd2';
-  g.fillRect(X(-250), Y(-168), 260 * view.scale, 336 * view.scale);
+  g.fillRect(X(world.bounds.minX), Y(world.bounds.minZ),
+    (world.bounds.maxX - world.bounds.minX) * view.scale,
+    (world.bounds.maxZ - world.bounds.minZ) * view.scale);
   for (const a of world.areas) {
     g.fillStyle = AREA_COLORS[a.kind];
     g.fillRect(X(a.minX), Y(a.minZ), (a.maxX - a.minX) * view.scale, (a.maxZ - a.minZ) * view.scale);

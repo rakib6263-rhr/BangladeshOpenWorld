@@ -12,6 +12,14 @@
 
   <div id="loading" class="overlay"><div class="panel">Loading the game…</div></div>
 
+  <div id="orientation-screen" class="hidden" role="status" aria-live="polite">
+    <div class="orientation-card">
+      <div class="rotate-icon" aria-hidden="true"><span></span></div>
+      <h1>Bangladesh Open World</h1>
+      <p>Please rotate your phone to landscape mode to play.</p>
+    </div>
+  </div>
+
   <div id="start" class="overlay hidden">
     <form class="panel" id="start-form" novalidate>
       <h1>Bangladesh Open World</h1>
@@ -30,7 +38,7 @@
         </div>
       </div>
       <p id="name-error" class="error" role="alert"></p>
-      <button type="submit">Start game</button>
+      <button id="start-game" type="submit">Start game</button>
     </form>
   </div>
 
@@ -43,6 +51,29 @@
     <div id="message" class="hidden"></div>
     <div id="hint">W A S D move/drive · Shift run · Space jump/brake · E enter/use<br>
       M map · V camera · R rain · F2 road check · Esc pause</div>
+  </div>
+
+  <div id="mobile-controls" class="hidden" aria-label="Touch controls">
+    <div id="move-stick" class="joystick" role="application" aria-label="Movement joystick">
+      <span class="joystick-knob"></span>
+    </div>
+    <div class="mobile-toolbar">
+      <button id="mobile-map" type="button" aria-label="Open map">Map</button>
+      <button id="mobile-pause" type="button" aria-label="Pause game">Pause</button>
+      <button id="mobile-settings" type="button" aria-label="Open settings">Settings</button>
+    </div>
+    <div id="mobile-action-controls">
+      <button class="touch-key action-button" data-key="KeyE" type="button">Enter / Exit</button>
+    </div>
+    <div id="mobile-vehicle-controls" class="hidden">
+      <div class="vehicle-steering">
+        <button class="touch-key" data-key="KeyA" type="button" aria-label="Steer left">◀</button>
+        <button class="touch-key" data-key="KeyD" type="button" aria-label="Steer right">▶</button>
+      </div>
+      <button class="touch-key vehicle-accelerate" data-key="KeyW" type="button">Forward</button>
+      <button class="touch-key vehicle-brake" data-key="Space" type="button">Brake</button>
+      <button class="touch-key vehicle-reverse" data-key="KeyS" type="button">Reverse</button>
+    </div>
   </div>
 
   <div id="worldmap" class="hidden">
